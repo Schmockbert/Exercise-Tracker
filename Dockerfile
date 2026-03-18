@@ -15,7 +15,7 @@ COPY scripts/package.json ./scripts/
 COPY artifacts/api-server/package.json ./artifacts/api-server/
 COPY artifacts/exercise-tracker/package.json ./artifacts/exercise-tracker/
 
-RUN pnpm install --frozen-lockfile
+RUN pnpm install --no-frozen-lockfile
 
 COPY . .
 
@@ -41,7 +41,7 @@ COPY scripts/package.json ./scripts/
 COPY artifacts/api-server/package.json ./artifacts/api-server/
 COPY artifacts/exercise-tracker/package.json ./artifacts/exercise-tracker/
 
-RUN pnpm install --frozen-lockfile --prod
+RUN pnpm install --no-frozen-lockfile --prod
 
 COPY --from=builder /app/artifacts/api-server/dist ./artifacts/api-server/dist
 COPY --from=builder /app/artifacts/exercise-tracker/dist/public ./artifacts/exercise-tracker/dist
