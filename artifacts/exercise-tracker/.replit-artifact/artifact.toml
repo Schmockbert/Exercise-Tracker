@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "Exercise Tracker"
+version = "1.0.0"
+id = "artifacts/exercise-tracker"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+localPort = 21410
+name = "web"
+paths = ["/"]
+
+[services.development]
+run = "pnpm --filter @workspace/exercise-tracker run dev"
+
+[services.env]
+PORT = "21410"
+BASE_PATH = "/"
+
+[services.production]
+build = ["pnpm", "--filter", "@workspace/exercise-tracker", "run", "build"]
+publicDir = "artifacts/exercise-tracker/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"

@@ -1,15 +1,18 @@
 openapi: 3.1.0
 info:
-  # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Exercise Tracker API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: exercises
+    description: Exercise type management
+  - name: logs
+    description: Exercise log entries
 paths:
   /healthz:
     get:
@@ -24,6 +27,169 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /exercises:
+    get:
+      operationId: listExercises
+      tags: [exercises]
+      summary: List all exercises
+      responses:
+        "200":
+          description: List of exercises
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Exercise"
+    post:
+      operationId: createExercise
+      tags: [exercises]
+      summary: Create a new exercise type
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateExerciseRequest"
+      responses:
+        "201":
+          description: Created exercise
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Exercise"
+        "422":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /exercises/{id}:
+    get:
+      operationId: getExercise
+      tags: [exercises]
+      summary: Get a single exercise
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Exercise found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Exercise"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: deleteExercise
+      tags: [exercises]
+      summary: Delete an exercise type
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /exercises/{id}/logs:
+    get:
+      operationId: listLogs
+      tags: [logs]
+      summary: List logs for an exercise
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of log entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/LogEntry"
+    post:
+      operationId: createLog
+      tags: [logs]
+      summary: Log a workout entry
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateLogRequest"
+      responses:
+        "201":
+          description: Created log entry
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LogEntry"
+        "422":
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /exercises/{id}/daily-stats:
+    get:
+      operationId: getDailyStats
+      tags: [logs]
+      summary: Get daily aggregated stats for an exercise
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Daily stats
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DailyStat"
+
+  /logs/{logId}:
+    delete:
+      operationId: deleteLog
+      tags: [logs]
+      summary: Delete a log entry
+      parameters:
+        - name: logId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +200,130 @@ components:
       required:
         - status
 
+    MetricType:
+      type: string
+      enum:
+        - count
+        - duration
+        - interval_duration
+      description: |
+        count = just reps (e.g. pushups, squats)
+        duration = time in seconds (e.g. a hold)
+        interval_duration = both interval count and duration (e.g. planks with rest intervals)
+
+    Exercise:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        metricType:
+          $ref: "#/components/schemas/MetricType"
+        unit:
+          type: string
+          nullable: true
+          description: Display unit label (e.g. "reps", "seconds")
+        createdAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - name
+        - metricType
+        - createdAt
+
+    CreateExerciseRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        description:
+          type: string
+          nullable: true
+        metricType:
+          $ref: "#/components/schemas/MetricType"
+        unit:
+          type: string
+          nullable: true
+      required:
+        - name
+        - metricType
+
+    LogEntry:
+      type: object
+      properties:
+        id:
+          type: integer
+        exerciseId:
+          type: integer
+        count:
+          type: integer
+          nullable: true
+          description: Number of reps/sets (for count or interval_duration)
+        durationSeconds:
+          type: integer
+          nullable: true
+          description: Duration in seconds (for duration or interval_duration)
+        note:
+          type: string
+          nullable: true
+        loggedAt:
+          type: string
+          format: date-time
+      required:
+        - id
+        - exerciseId
+        - loggedAt
+
+    CreateLogRequest:
+      type: object
+      properties:
+        count:
+          type: integer
+          nullable: true
+          minimum: 0
+        durationSeconds:
+          type: integer
+          nullable: true
+          minimum: 0
+        note:
+          type: string
+          nullable: true
+        loggedAt:
+          type: string
+          format: date-time
+          nullable: true
+      required: []
+
+    DailyStat:
+      type: object
+      properties:
+        date:
+          type: string
+          format: date
+          description: ISO date string (YYYY-MM-DD)
+        totalCount:
+          type: integer
+          nullable: true
+        totalDurationSeconds:
+          type: integer
+          nullable: true
+        entryCount:
+          type: integer
+      required:
+        - date
+        - entryCount
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
