@@ -1,8 +1,8 @@
-# Workspace
+# Exercise Tracker
 
 ## Overview
 
-pnpm workspace monorepo using TypeScript. Each package manages its own dependencies.
+A self-hosted exercise tracking web application with Material Design inspired UI. Track workouts with flexible metric types: count (reps), duration (seconds), or interval+duration (e.g. plank sets).
 
 ## Stack
 
@@ -14,83 +14,112 @@ pnpm workspace monorepo using TypeScript. Each package manages its own dependenc
 - **Database**: PostgreSQL + Drizzle ORM
 - **Validation**: Zod (`zod/v4`), `drizzle-zod`
 - **API codegen**: Orval (from OpenAPI spec)
-- **Build**: esbuild (CJS bundle)
+- **Frontend**: React + Vite + TailwindCSS
+- **Charts**: Recharts
+- **State management**: TanStack React Query
+- **Routing**: Wouter
+- **Build**: esbuild (CJS bundle for server), Vite (static frontend)
 
 ## Structure
 
 ```text
 artifacts-monorepo/
-├── artifacts/              # Deployable applications
-│   └── api-server/         # Express API server
-├── lib/                    # Shared libraries
+├── artifacts/
+│   ├── api-server/         # Express API server (serves static frontend in prod)
+│   └── exercise-tracker/   # React + Vite frontend
+├── lib/
 │   ├── api-spec/           # OpenAPI spec + Orval codegen config
 │   ├── api-client-react/   # Generated React Query hooks
 │   ├── api-zod/            # Generated Zod schemas from OpenAPI
 │   └── db/                 # Drizzle ORM schema + DB connection
-├── scripts/                # Utility scripts (single workspace package)
-│   └── src/                # Individual .ts scripts, run via `pnpm --filter @workspace/scripts run <script>`
-├── pnpm-workspace.yaml     # pnpm workspace (artifacts/*, lib/*, lib/integrations/*, scripts)
-├── tsconfig.base.json      # Shared TS options (composite, bundler resolution, es2022)
-├── tsconfig.json           # Root TS project references
-└── package.json            # Root package with hoisted devDeps
+├── Dockerfile              # Multi-stage Docker build
+├── docker-compose.yml      # Docker Compose with PostgreSQL for self-hosting
+├── docker-entrypoint.sh    # Container startup script (runs migrations)
+└── scripts/                # Utility scripts
+```
+
+## Features
+
+- **Home screen**: Grid of all exercise types with metric type badges
+- **Exercise detail**: Bar chart of daily aggregated stats + recent log list
+- **Metric types**: 
+  - `count` - track reps (pushups, squats, pull-ups)
+  - `duration` - track duration in seconds (running, holds)
+  - `interval_duration` - track both sets and duration per set (planks)
+- **Create exercises**: Define custom exercises with any metric type
+- **Log workouts**: Log reps, duration, notes, and date/time
+- **Delete logs**: Remove individual log entries
+- **Delete exercises**: Remove exercises and all their history
+
+## API Endpoints
+
+All routes under `/api`:
+- `GET /api/exercises` — list all exercises
+- `POST /api/exercises` — create exercise
+- `GET /api/exercises/:id` — get exercise
+- `DELETE /api/exercises/:id` — delete exercise
+- `GET /api/exercises/:id/logs` — list logs (last 100)
+- `POST /api/exercises/:id/logs` — log a workout
+- `GET /api/exercises/:id/daily-stats` — aggregated daily stats for chart
+- `DELETE /api/logs/:logId` — delete a log entry
+
+## Database Schema
+
+### exercises
+- `id` serial PK
+- `name` text
+- `description` text nullable
+- `metric_type` enum: count|duration|interval_duration
+- `unit` text nullable (display label, e.g. "reps")
+- `created_at` timestamp
+
+### exercise_logs
+- `id` serial PK
+- `exercise_id` FK → exercises (cascade delete)
+- `count` integer nullable (reps/sets)
+- `duration_seconds` integer nullable
+- `note` text nullable
+- `logged_at` timestamp
+
+## Docker Self-Hosting
+
+Build and run with Docker Compose (includes persistent PostgreSQL):
+
+```bash
+docker-compose up -d
+```
+
+The app will be available at `http://localhost:3000`.
+
+Data is persisted in a named Docker volume `postgres_data`.
+
+To rebuild after changes:
+```bash
+docker-compose up -d --build
+```
+
+## Development
+
+```bash
+pnpm install
+pnpm --filter @workspace/db run push    # Set up DB schema
+pnpm --filter @workspace/api-spec run codegen  # Generate API client
+# Start services:
+# API server starts automatically via workflow
+# Frontend starts automatically via workflow
 ```
 
 ## TypeScript & Composite Projects
 
-Every package extends `tsconfig.base.json` which sets `composite: true`. The root `tsconfig.json` lists all packages as project references. This means:
+Every package extends `tsconfig.base.json` which sets `composite: true`. The root `tsconfig.json` lists all packages as project references.
 
-- **Always typecheck from the root** — run `pnpm run typecheck` (which runs `tsc --build --emitDeclarationOnly`). This builds the full dependency graph so that cross-package imports resolve correctly. Running `tsc` inside a single package will fail if its dependencies haven't been built yet.
-- **`emitDeclarationOnly`** — we only emit `.d.ts` files during typecheck; actual JS bundling is handled by esbuild/tsx/vite...etc, not `tsc`.
-- **Project references** — when package A depends on package B, A's `tsconfig.json` must list B in its `references` array. `tsc --build` uses this to determine build order and skip up-to-date packages.
+- Run `pnpm run typecheck` for full check across all packages
+- `pnpm run typecheck:libs` runs `tsc --build` for the composite libs
 
-## Root Scripts
+## Default Exercises (Seeded)
 
-- `pnpm run build` — runs `typecheck` first, then recursively runs `build` in all packages that define it
-- `pnpm run typecheck` — runs `tsc --build --emitDeclarationOnly` using project references
-
-## Packages
-
-### `artifacts/api-server` (`@workspace/api-server`)
-
-Express 5 API server. Routes live in `src/routes/` and use `@workspace/api-zod` for request and response validation and `@workspace/db` for persistence.
-
-- Entry: `src/index.ts` — reads `PORT`, starts Express
-- App setup: `src/app.ts` — mounts CORS, JSON/urlencoded parsing, routes at `/api`
-- Routes: `src/routes/index.ts` mounts sub-routers; `src/routes/health.ts` exposes `GET /health` (full path: `/api/health`)
-- Depends on: `@workspace/db`, `@workspace/api-zod`
-- `pnpm --filter @workspace/api-server run dev` — run the dev server
-- `pnpm --filter @workspace/api-server run build` — production esbuild bundle (`dist/index.cjs`)
-- Build bundles an allowlist of deps (express, cors, pg, drizzle-orm, zod, etc.) and externalizes the rest
-
-### `lib/db` (`@workspace/db`)
-
-Database layer using Drizzle ORM with PostgreSQL. Exports a Drizzle client instance and schema models.
-
-- `src/index.ts` — creates a `Pool` + Drizzle instance, exports schema
-- `src/schema/index.ts` — barrel re-export of all models
-- `src/schema/<modelname>.ts` — table definitions with `drizzle-zod` insert schemas (no models definitions exist right now)
-- `drizzle.config.ts` — Drizzle Kit config (requires `DATABASE_URL`, automatically provided by Replit)
-- Exports: `.` (pool, db, schema), `./schema` (schema only)
-
-Production migrations are handled by Replit when publishing. In development, we just use `pnpm --filter @workspace/db run push`, and we fallback to `pnpm --filter @workspace/db run push-force`.
-
-### `lib/api-spec` (`@workspace/api-spec`)
-
-Owns the OpenAPI 3.1 spec (`openapi.yaml`) and the Orval config (`orval.config.ts`). Running codegen produces output into two sibling packages:
-
-1. `lib/api-client-react/src/generated/` — React Query hooks + fetch client
-2. `lib/api-zod/src/generated/` — Zod schemas
-
-Run codegen: `pnpm --filter @workspace/api-spec run codegen`
-
-### `lib/api-zod` (`@workspace/api-zod`)
-
-Generated Zod schemas from the OpenAPI spec (e.g. `HealthCheckResponse`). Used by `api-server` for response validation.
-
-### `lib/api-client-react` (`@workspace/api-client-react`)
-
-Generated React Query hooks and fetch client from the OpenAPI spec (e.g. `useHealthCheck`, `healthCheck`).
-
-### `scripts` (`@workspace/scripts`)
-
-Utility scripts package. Each script is a `.ts` file in `src/` with a corresponding npm script in `package.json`. Run scripts via `pnpm --filter @workspace/scripts run <script>`. Scripts can import any workspace package (e.g., `@workspace/db`) by adding it as a dependency in `scripts/package.json`.
+- Push-ups (count, reps)
+- Squats (count, reps)
+- Pull-ups (count, reps)
+- Plank (interval_duration)
+- Running (duration, seconds)

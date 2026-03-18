@@ -44,7 +44,7 @@ COPY artifacts/exercise-tracker/package.json ./artifacts/exercise-tracker/
 RUN pnpm install --frozen-lockfile --prod
 
 COPY --from=builder /app/artifacts/api-server/dist ./artifacts/api-server/dist
-COPY --from=builder /app/artifacts/exercise-tracker/dist ./artifacts/exercise-tracker/dist
+COPY --from=builder /app/artifacts/exercise-tracker/dist/public ./artifacts/exercise-tracker/dist
 
 COPY lib/db/drizzle.config.ts ./lib/db/drizzle.config.ts
 COPY lib/db/src ./lib/db/src

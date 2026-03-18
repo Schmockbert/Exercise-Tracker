@@ -1,0 +1,36 @@
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      PORT: "3000"
+      NODE_ENV: production
+      DATABASE_URL: postgresql://exercise:exercise@db:5432/exercise_tracker
+      PGHOST: db
+      PGPORT: "5432"
+      PGUSER: exercise
+      PGPASSWORD: exercise
+      PGDATABASE: exercise_tracker
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: exercise
+      POSTGRES_PASSWORD: exercise
+      POSTGRES_DB: exercise_tracker
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U exercise -d exercise_tracker"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
